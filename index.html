@@ -4524,7 +4524,7 @@ const Rules=RulesMaker();
 if(typeof module!=="undefined")module.exports={Rules,RulesMaker};
 // NAME, WORDS AND RULES THAT ARE EASY TO CHANGE
 const GAME="Tugs and Trawlers"; // chosen by Johan 2026-12-27; the page title follows it
-const VERSION="0.3",SITE="https://johan-meg.github.io/tugs-and-trawlers/",LIVE=true; // LIVE: true once the web page is online, so invites carry its link
+const VERSION="0.4",SITE="https://johan-meg.github.io/tugs-and-trawlers/",LIVE=true; // LIVE: true once the web page is online, so invites carry its link
 const SIDES=["Trawlers","Tugs"],SHORT=["Red","Yellow"],COL=["#e0231f","#f0a800"];
 const LEVELS=[["Very easy","Robo Sprat"],["Easy","Robo Crab"],["Medium","Robo Seal"],["Hard","Robo Whale"]];
 const BOTS=LEVELS.map(l=>l[1]);
@@ -4539,6 +4539,8 @@ const gameOf=(()=>{let k="",g=null;return S=>{const id=S.code+S.gid+":"+S.turns.
 const Engine={
  rnd(n){const a=new Uint32Array(1);const m=4294967296-4294967296%n;do globalThis.crypto.getRandomValues(a);while(a[0]>=m);return a[0]%n},
  create(code){return{code,gid:0,rev:1,phase:"lobby",players:[],opt:{light:true,n:15,b0:0,first:0},turns:[],open:null,roll:null,end:null}},
+ // kept with the result, because a friend can take over the robot's place on the end screen
+ isBot(S,side){return!!S.players.find(p=>p.side===side)?.bot},
  free(S){return NAMES.filter(n=>!S.players.some(p=>p.name===n))},
  pick(S,name){const f=this.free(S);return f.includes(name)?name:f[this.rnd(f.length)]},
  add(S,o){const side=S.players.length?S.players[0].side^1:0;S.players.push({...o,side});S.rev++;return true},
@@ -4556,12 +4558,12 @@ const Engine={
   if(a.t==="emo"){if(!(a.e>=0&&a.e<6))return"Not now";S.emo={id:(S.emo?S.emo.id:0)+1,pid,e:a.e|0};return}
   if(a.t==="name")return this.rename(S,pid,a.n);
   if(S.phase!=="play")return"Not now";
-  if(a.t==="up"){S.phase="over";S.roll=null;S.end={w:p.side^1,why:"up"};return}
+  if(a.t==="up"){S.phase="over";S.roll=null;S.end={w:p.side^1,why:"up",bot:this.isBot(S,p.side^1)};return}
   const g=gameOf(S);if(a.n!==S.turns.length||g.t!==p.side)return"It isn't your turn";
   if(a.t==="roll"){if(S.roll)return"You have rolled already";S.roll=[1+this.rnd(6),1+this.rnd(6)];
    // nothing fits: the turn is over at once
    if(!Rules.next(g,p.side,Rules.dice(S.roll)).length){S.turns.push({s:p.side,d:S.roll,m:[]});S.roll=null}return}
-  if(a.t==="play"){if(!S.roll)return"Roll first";if(!Array.isArray(a.m)||a.m.length>4||!Rules.legal(g,S.roll,a.m))return"That turn isn't allowed";const h=Rules.copy(g);for(const[f,d]of a.m)Rules.step(h,p.side,f,d);S.turns.push({s:p.side,d:S.roll,m:a.m.map(([f,d])=>[f,d])});S.roll=null;if(Rules.won(h,p.side)){S.phase="over";S.end={w:p.side,why:"home",big:!h.p[p.side^1][0]}}return}
+  if(a.t==="play"){if(!S.roll)return"Roll first";if(!Array.isArray(a.m)||a.m.length>4||!Rules.legal(g,S.roll,a.m))return"That turn isn't allowed";const h=Rules.copy(g);for(const[f,d]of a.m)Rules.step(h,p.side,f,d);S.turns.push({s:p.side,d:S.roll,m:a.m.map(([f,d])=>[f,d])});S.roll=null;if(Rules.won(h,p.side)){S.phase="over";S.end={w:p.side,why:"home",big:!h.p[p.side^1][0],bot:!!p.bot}}return}
   return"Not now"},
  // whoever leaves in the middle of a game is replaced by a robot, so the other can finish
  leave(S,pid){const i=S.players.findIndex(p=>p.pid===pid);if(i<0)return false;const p=S.players[i];S.rev++;if(S.phase!=="play"){S.players.splice(i,1);if(S.phase==="over")S.phase="lobby";return true}
@@ -4930,7 +4932,7 @@ function setV(v){const old=V;V=v;if(v.turns.length!==(old&&old.turns.length)||!o
  else{Stage.scene(false);if(gid!==v.gid||v.turns.length<done||v.turns.length>done+2||document.hidden&&v.turns.length>done+1){const fresh=gid!==v.gid;if(!running||fresh){gid=v.gid;over=shownEnd=false;still(v)}}}
  if(v.emo&&v.emo.id>emoSeen){emoSeen=v.emo.id;bubble(v.emo.pid,v.emo.e)}
  // a person has won: the fun room counts it. The tag keeps games against robots apart, as they all have the same code
- if(v.phase==="over"&&v.end&&m){const p=who(v.end.w);if(p&&!p.bot)roomWin("tugs",[v.code,v.gid,v.tag].filter(Boolean).join("-"),p.name,p.pid===ME)}
+ if(v.phase==="over"&&v.end&&m){const p=who(v.end.w);if(p&&!p.bot&&!v.end.bot)roomWin("tugs",[v.code,v.gid,v.tag].filter(Boolean).join("-"),p.name,p.pid===ME)}
  draw();pump()}
 const who=s=>V.players.find(p=>p.side===s);
 async function steps(s,m,pace){for(const[f,d]of m){const hit=Rules.step(g,s,f,d);draw();await Stage.move(s,f,Math.max(0,f-d),hit,pace);if(hit){const me=mine();say(me&&me.side!==s?"Oh no, washed out!":"Splash!",me&&me.side!==s?"bad":"good")}}}
@@ -4944,7 +4946,8 @@ async function pump(){if(running)return;running=true;const id=V&&V.code;let G0;
    if(stale())break;mv=[];back=[];D=[];dn=null;sentPlay=0;done++;const last=V.end&&V.end.why==="home"&&done===V.turns.length;
    if(!last){Rules.pass(g);glows();draw();const gl=g.glow[t.s].length;if(gl&&!LS.g("seenGlow")&&opt.tips){LS.s("seenGlow",1);toast("The lighthouse gives a boat that is alone in the light a golden glow. It can't be caught on the next turn.",6500)}if(gl)Sound.glow();await Stage.light(g.beam)}
    continue}
-  if(V.roll&&rolledFor!==done){const s=g.t,p=who(s);rolledFor=done;if(!done&&V.open)await opening();else await rollShow(V.roll,s,p&&p.bot);if(stale())break;D=Rules.dice(V.roll);dn={s,d:D.slice(),used:0};mv=[];back=[];continue}
+  if(V.roll&&rolledFor!==done){const s=g.t,p=who(s);rolledFor=done;if(!done&&V.open)await opening();else await rollShow(V.roll,s,p&&p.bot);if(stale())break;if(!V.roll||V.turns.length>done)continue; // someone gave up or played on while the dice were thrown
+   D=Rules.dice(V.roll);dn={s,d:D.slice(),used:0};mv=[];back=[];continue}
   break}
  running=false;if(!V)return;if(V.phase!=="lobby"&&V.gid!==gid)return pump();
  if(V.phase==="over"&&!over){over=true;choose(-1);Stage.show.glow([]);const w=V.end.w;if(V.end.why==="home"){Stage.confetti(w);Sound.win();say(mine()&&mine().side===w?"All home!":esc(who(w)?who(w).name:SIDES[w])+" is home",mine()&&mine().side===w?"good":"");await nap(1900)}shownEnd=true}
