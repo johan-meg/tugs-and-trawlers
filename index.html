@@ -4550,7 +4550,7 @@ const Engine={
  option(S,o){if(S.phase!=="lobby")return;if(o.light!==undefined)S.opt.light=!!o.light;if(o.n===8||o.n===15)S.opt.n=o.n;S.rev++},
  rename(S,pid,n){const p=S.players.find(p=>p.pid===pid);if(!p||S.phase!=="lobby")return"Not now";if(p.name===n)return;if(!this.free(S).includes(n))return"That name is taken";p.name=n},
  // each side rolls one die; the higher one starts, with those two dice
- start(S){if(S.phase==="play")return"Already playing";if(S.players.length<2)return"You need someone to play against. Invite a friend or add a robot.";let a,b;do{a=1+this.rnd(6);b=1+this.rnd(6)}while(a===b);S.open=[a,b];S.roll=[a,b];S.turns=[];S.end=null;S.opt={...S.opt,b0:this.rnd(7),first:a>b?0:1};S.gid++;S.phase="play";S.rev++},
+ start(S){if(S.phase==="play")return"Already playing";if(S.players.length<2)return"You need someone to play against. Invite a friend or add a robot.";let a,b;do{a=1+this.rnd(6);b=1+this.rnd(6)}while(a===b);S.open=[a,b];S.roll=[a,b];S.turns=[];S.end=null;S.opt={...S.opt,b0:this.rnd(7),first:a>b?0:1};S.gid++;S.tag=this.rnd(1e9).toString(36);S.phase="play";S.rev++},
  act(S,pid,a){const e=this._act(S,pid,a);if(!e)S.rev++;return e},
  _act(S,pid,a){const p=S.players.find(p=>p.pid===pid);if(!p||!a)return"Not now";
   if(a.t==="emo"){if(!(a.e>=0&&a.e<6))return"Not now";S.emo={id:(S.emo?S.emo.id:0)+1,pid,e:a.e|0};return}
@@ -4878,6 +4878,18 @@ function leave(q){
 function hostNew(){bots=null;const A="ABCDEFGHJKMNPQRSTVWXYZ";code="";for(let i=0;i<5;i++)code+=A[Engine.rnd(A.length)];S=Engine.create(code);S.host=ME;Engine.join(S,ME,name,PUB);connect();push()}
 function joinGo(c){code=c;V=null;hostPub=null;err="";beac=null;lastPong=askedAt=Date.now();connect();draw()}
 
+// For the games: call this once when a game ends and a person (not a robot) has won. The fun room reads it for its trophies and hall of fame.
+// g: the game's key in the room, id: the room code and game number, name: the winner's name, me: did this device's player win?
+// It stays in this browser. A game at another web address, or in its own app, can't reach the room.
+function roomWin(g, id, name, me) {
+  try {
+    const k = "funroom.wins", l = JSON.parse(localStorage.getItem(k) || "[]");
+    if (l.some(w => w.g === g && w.id === id)) return;
+    l.push({ g, id, n: String(name).slice(0, 14), me: !!me, t: Date.now() });
+    localStorage.setItem(k, JSON.stringify(l.slice(-400)));
+  } catch (e) {}
+}
+
 /* Screens and buttons. The harbour itself is in stage.js, the phones in net.js. */
 let bots=null;
 const $=q=>document.querySelector(q),app=$("#app"),sheet=$("#sheet"),box=$("#sheet>div"),fxBox=$("#fx");
@@ -4917,6 +4929,8 @@ function setV(v){const old=V;V=v;if(v.turns.length!==(old&&old.turns.length)||!o
  if(v.phase==="lobby"){if(gid!==-2){resetShow();gid=-2}Stage.scene(true)}
  else{Stage.scene(false);if(gid!==v.gid||v.turns.length<done||v.turns.length>done+2||document.hidden&&v.turns.length>done+1){const fresh=gid!==v.gid;if(!running||fresh){gid=v.gid;over=shownEnd=false;still(v)}}}
  if(v.emo&&v.emo.id>emoSeen){emoSeen=v.emo.id;bubble(v.emo.pid,v.emo.e)}
+ // a person has won: the fun room counts it. The tag keeps games against robots apart, as they all have the same code
+ if(v.phase==="over"&&v.end&&m){const p=who(v.end.w);if(p&&!p.bot)roomWin("tugs",[v.code,v.gid,v.tag].filter(Boolean).join("-"),p.name,p.pid===ME)}
  draw();pump()}
 const who=s=>V.players.find(p=>p.side===s);
 async function steps(s,m,pace){for(const[f,d]of m){const hit=Rules.step(g,s,f,d);draw();await Stage.move(s,f,Math.max(0,f-d),hit,pace);if(hit){const me=mine();say(me&&me.side!==s?"Oh no, washed out!":"Splash!",me&&me.side!==s?"bad":"good")}}}
